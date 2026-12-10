@@ -70,12 +70,13 @@ struct AppShellView: View {
             }
             .buttonStyle(.plain).vimTarget(cornerRadius: 24) { accountPresented.toggle() }
             .onHover { profileHovered = $0 }.padding(.trailing, 12)
-            .help("YouTube account").accessibilityLabel("YouTube account")
+            .help("Accounts").accessibilityLabel("Accounts")
             .accessibilityIdentifier("account-profile")
             .accessibilityValue(accountPresented ? "Expanded" : "Collapsed")
             .popover(isPresented: $accountPresented, arrowEdge: .bottom) {
                 VStack(spacing: 2) {
-                    accountAction("Create private playlist…", symbol: "plus", enabled: library.connected && !library.busy) { library.create() }
+                    accountAction("Create mixed playlist…", symbol: "plus", enabled: library.connected && !library.busy) { library.createMix() }
+                    accountAction("Create private YouTube playlist…", symbol: "plus.rectangle.on.rectangle", enabled: library.connected && !library.busy) { library.create() }
                     accountAction("Import Google credentials…", symbol: "square.and.arrow.down", enabled: !library.busy) { library.importCredentials() }
                     if library.connected {
                         accountAction("Reconnect YouTube", symbol: "arrow.clockwise") { library.connect() }
@@ -83,6 +84,14 @@ struct AppShellView: View {
                     } else {
                         accountAction("Connect YouTube", symbol: "person.crop.circle.badge.checkmark", enabled: library.configured && !library.busy) { library.connect() }
                     }
+                    Divider()
+                    if library.spotifyConnected {
+                        accountAction("Reconnect Spotify", symbol: "arrow.clockwise", enabled: !library.busy) { library.connectSpotify() }
+                        accountAction("Disconnect Spotify", symbol: "rectangle.portrait.and.arrow.right", enabled: !library.busy) { library.disconnectSpotify() }
+                    } else {
+                        accountAction("Connect Spotify…", symbol: "music.note", enabled: !library.busy) { library.connectSpotify() }
+                    }
+                    accountAction("Change Spotify Client ID…", symbol: "key", enabled: !library.busy) { library.connectSpotify(changeClientID: true) }
                 }.padding(8).frame(width: 260).background(AppDesign.surface)
                     .preferredColorScheme(.dark).vimPresentation()
             }
@@ -118,7 +127,7 @@ struct CompactLibraryRail: View {
         VStack(spacing: 8) {
             AppIconButton(title: "Show library", symbol: "sidebar.left") { app.libraryCollapsed = false }
                 .accessibilityIdentifier("expand-library")
-            AppIconButton(title: "Create playlist", symbol: "plus", enabled: library.connected && !library.busy) { library.create() }
+            AppIconButton(title: "Create playlist", symbol: "plus", enabled: library.connected && !library.busy) { library.createMix() }
                 .background(Circle().fill(AppDesign.raised))
             ScrollView {
                 LazyVStack(spacing: 8) {
@@ -182,7 +191,7 @@ struct LibrarySidebar: View {
                     .accessibilityHidden(false)
                 Label("Your Library", systemImage: "books.vertical").font(.system(size: 15, weight: .bold))
                 Spacer()
-                AppIconButton(title: "Create playlist", symbol: "plus", enabled: library.connected && !library.busy) { library.create() }
+                AppIconButton(title: "Create playlist", symbol: "plus", enabled: library.connected && !library.busy) { library.createMix() }
                 AppIconButton(title: "Refresh library", symbol: "arrow.clockwise", enabled: library.connected && !library.busy) { library.refresh() }
             }.padding(.horizontal, 12).padding(.top, 8)
             HStack(spacing: 8) {
@@ -248,7 +257,7 @@ struct AddToPlaylistSheet: View {
             Text("Add to playlist").font(.title2.bold())
             Text(library.pendingVideo?.title ?? "").lineLimit(2).foregroundStyle(AppDesign.Text.secondary)
             if library.connected {
-                Picker("Playlist", selection: $library.destination) { ForEach(library.playlists) { Text($0.title).tag($0.id) } }
+                Picker("Playlist", selection: $library.destination) { ForEach(library.destinations(for: library.pendingVideo)) { Text($0.title).tag($0.id) } }
                 if library.playlists.isEmpty { Button("Create private playlist…") { library.create() }.pointingHandCursor() }
             } else { Text("Connect YouTube from the account menu to add videos to your own playlists.") }
             Text(library.status).font(.caption).foregroundStyle(AppDesign.Text.secondary)

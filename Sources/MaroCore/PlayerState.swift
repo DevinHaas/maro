@@ -28,9 +28,17 @@ public struct VideoSummary: Codable, Equatable, Sendable {
         try validate()
     }
 
+    /// Spotify tracks share this type; their ID is the track URI, e.g. `spotify:track:<22 base62>`.
+    public static let spotifyPrefix = "spotify:track:"
+    public var isSpotify: Bool { id.hasPrefix(Self.spotifyPrefix) }
+
     public func validate() throws {
         let allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
-        guard id.utf8.count == 11, id.allSatisfy({ allowed.contains($0) }),
+        let spotifyID = id.dropFirst(Self.spotifyPrefix.count)
+        let validID = isSpotify
+            ? spotifyID.count == 22 && spotifyID.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
+            : id.utf8.count == 11 && id.allSatisfy({ allowed.contains($0) })
+        guard validID,
               !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               title.utf8.count <= 4096, creator.utf8.count <= 4096,
               durationSeconds.map({ $0.isFinite && $0 >= 0 }) ?? true else {

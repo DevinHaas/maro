@@ -39,17 +39,22 @@ struct KeyboardShortcutsPanel: View {
         ]),
     ]
 
-    private var filtered: [(title: String, shortcuts: [(action: String, keys: [String])])] {
+    typealias Shortcut = (action: String, keys: [String])
+    typealias ShortcutGroup = (title: String, shortcuts: [Shortcut])
+
+    private var filtered: [ShortcutGroup] {
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return Self.groups }
-        return Self.groups.compactMap { group in
-            let matches = group.title.localizedCaseInsensitiveContains(needle) ? group.shortcuts
-                : group.shortcuts.filter { shortcut in
-                    shortcut.action.localizedCaseInsensitiveContains(needle)
-                        || shortcut.keys.contains { $0.localizedCaseInsensitiveCompare(needle) == .orderedSame }
-                }
-            return matches.isEmpty ? nil : (group.title, matches)
+        var result: [ShortcutGroup] = []
+        for group in Self.groups {
+            let titleMatches = group.title.localizedCaseInsensitiveContains(needle)
+            let matches = group.shortcuts.filter { (shortcut: Shortcut) -> Bool in
+                titleMatches || shortcut.action.localizedCaseInsensitiveContains(needle)
+                    || shortcut.keys.contains { $0.localizedCaseInsensitiveCompare(needle) == .orderedSame }
+            }
+            if !matches.isEmpty { result.append((title: group.title, shortcuts: matches)) }
         }
+        return result
     }
 
     var body: some View {

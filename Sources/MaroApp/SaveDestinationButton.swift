@@ -32,7 +32,7 @@ struct SaveDestinationButton: View {
     private var canAddFavorite: Bool { isFavorite || app.player.snapshot.favorites.count < 20 }
     private var visible: Bool { rowHovered || hovered || buttonFocused || presented }
     private var destinations: [YouTubePlaylist] {
-        library.playlists.filter { $0.id != sourcePlaylistID }.sorted {
+        library.destinations(for: video).filter { $0.id != sourcePlaylistID }.sorted {
             let left = isSaved(in: $0.id), right = isSaved(in: $1.id)
             if left != right { return left }
             return $0.title.localizedStandardCompare($1.title) == .orderedAscending

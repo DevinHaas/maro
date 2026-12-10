@@ -1,6 +1,11 @@
 import MaroCore
 import SwiftUI
 
+extension VideoSummary {
+    /// Creator line that also says where a track plays from in mixed lists.
+    var sourcedCreator: String { isSpotify ? (creator.isEmpty ? "Spotify" : "Spotify · \(creator)") : creator }
+}
+
 enum SearchTrackColumns {
     static let gap: CGFloat = 16
     static let inset: CGFloat = 12
@@ -30,6 +35,16 @@ struct SearchResultsView: View {
                 if let error = app.actionError { Text(error).foregroundStyle(AppDesign.Status.error) }
                 if !app.searchState.isSearching && app.searchState.error == nil && app.searchState.results.isEmpty {
                     Text(app.searchState.query.isEmpty ? "Search YouTube to find your next video." : "No videos found. Try another search.").foregroundStyle(AppDesign.muted)
+                }
+                if !app.spotifyResults.isEmpty || app.spotifyError != nil {
+                    Text("SPOTIFY").font(.system(size: 11, weight: .bold)).foregroundStyle(AppDesign.muted)
+                    if let error = app.spotifyError { Text(error).foregroundStyle(AppDesign.Status.error) }
+                    LazyVStack(spacing: 6) {
+                        ForEach(app.spotifyResults, id: \.id) { video in
+                            SearchVideoRow(app: app, player: player, video: video)
+                        }
+                    }
+                    Text("YOUTUBE").font(.system(size: 11, weight: .bold)).foregroundStyle(AppDesign.muted).padding(.top, 8)
                 }
                 HStack(spacing: SearchTrackColumns.gap) {
                     Color.clear.frame(width: SearchTrackColumns.play)
@@ -141,7 +156,7 @@ struct SearchVideoRow: View {
                         .fixedSize()
                     VStack(alignment: .leading, spacing: 6) {
                         Text(video.title).font(.system(size: 14, weight: .medium)).foregroundStyle(current ? AppDesign.green : AppDesign.Text.primary).lineLimit(1)
-                        Text(video.creator).font(.system(size: 12)).foregroundStyle(AppDesign.muted).lineLimit(1)
+                        Text(video.sourcedCreator).font(.system(size: 12)).foregroundStyle(AppDesign.muted).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .layoutPriority(1)

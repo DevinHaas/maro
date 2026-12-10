@@ -11,7 +11,7 @@ struct PlaylistActionsSheet: View {
     @State private var confirmsDeletion = false
     @FocusState private var cancelFocused: Bool
     private var isFavorite: Bool { context.item?.video.map { video in player.snapshot.favorites.contains { $0.id == video.id } } ?? false }
-    private var destinations: [YouTubePlaylist] { library.playlists.filter { $0.id != context.playlist.id } }
+    private var destinations: [YouTubePlaylist] { library.destinations(for: context.item?.video).filter { $0.id != context.playlist.id } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {

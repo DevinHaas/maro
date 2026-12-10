@@ -41,7 +41,10 @@ final class PlaylistLibrary: ObservableObject {
     @Published private(set) var recommendationScope = UUID().uuidString
     private var loadedPlaylistOrder: [String] = []
     private var account: YouTubeAccount?
-    private var api: YouTubePlaylists?
+    private var api: PlaylistSources?
+    private let local: LocalPlaylists?
+    private(set) var spotify: SpotifyAccount?
+    @Published private(set) var spotifyConnected = false
     private var retry: (() async throws -> Void)?
     private var operation: Task<Void, Never>?
     private let controller: MaroController
@@ -79,15 +82,85 @@ final class PlaylistLibrary: ObservableObject {
         self.controller = controller
         self.now = now
         if let api {
-            self.api = api; connected = true; configured = true
+            // Tests: never touch the user's mixes or Keychain.
+            local = try? LocalPlaylists(file: FileManager.default.temporaryDirectory
+                .appendingPathComponent("maro-mixes-\(UUID().uuidString).json"))
+            self.api = local.map { PlaylistSources(youtube: api, local: $0) }; connected = true; configured = true
             return
         }
+        do { local = try LocalPlaylists(file: controller.dataDirectory.appendingPathComponent("mixes.json")) }
+        catch { local = nil; status = "Your mixes could not be read: \(error.localizedDescription)" }
+        let keychain = ProcessInfo.processInfo.environment["MARO_KEYCHAIN_SERVICE"]
+        spotify = try? SpotifyAccount(keychainService: keychain.map { $0 + ".Spotify" } ?? "Maro.Spotify")
+        spotifyConnected = spotify?.isConnected ?? false
         do {
-            let account = try YouTubeAccount(keychainService:
-                ProcessInfo.processInfo.environment["MARO_KEYCHAIN_SERVICE"] ?? "Maro.YouTube")
+            let account = try YouTubeAccount(keychainService: keychain ?? "Maro.YouTube")
             self.account = account
-            self.api = YouTubePlaylists(token: { try await account.accessToken() })
+            installSources(account)
             connected = account.isConnected; configured = account.isConfigured
+        } catch { status = error.localizedDescription }
+    }
+
+    private func installSources(_ account: YouTubeAccount) {
+        guard let local else { api = nil; return }
+        api = PlaylistSources(youtube: YouTubePlaylists(token: { try await account.accessToken() }), local: local, spotify: spotify)
+    }
+
+    /// Playlists a video can be saved to: Spotify playlists are read-only, and YouTube ones hold only YouTube videos.
+    func destinations(for video: VideoSummary?) -> [YouTubePlaylist] {
+        playlists.filter { !$0.id.hasPrefix(SpotifyAccount.playlistPrefix)
+            && (video?.isSpotify != true || LocalPlaylists.owns($0.id)) }
+    }
+
+    func createMix() {
+        guard let name = askName(title: "Create mixed playlist", value: "") else { return }
+        createMix(title: name)
+    }
+
+    func createMix(title: String) {
+        guard let api else { return }
+        var created: YouTubePlaylist?
+        mutate({ created = try api.createMix(title: title) }, reconcile: {
+            guard let created else { return }
+            self.playlists.removeAll { $0.id == created.id }
+            self.playlists.insert(created, at: 0)
+            self.destination = created.id
+            self.status = "Mix created. Add YouTube videos and Spotify tracks to it."
+        })
+    }
+
+    /// Asks for the Client ID once (or when changing it), then signs in through the browser (PKCE).
+    func connectSpotify(changeClientID: Bool = false) {
+        guard !busy else { return }
+        do {
+            let account = try spotify ?? SpotifyAccount()
+            spotify = account
+            if !account.isConfigured || changeClientID {
+                let (alert, field) = PlaylistDialogs.name(title: "Spotify Client ID", value: "")
+                alert.informativeText = "From your app in the Spotify Developer Dashboard. Register \(SpotifyAccount.redirectPath) as its Redirect URI."
+                field.setAccessibilityLabel("Spotify Client ID")
+                guard alert.runModal() == .alertFirstButtonReturn else { return }
+                try account.configure(clientID: field.stringValue)
+            }
+            run {
+                self.signingIn = true
+                defer { self.signingIn = false }
+                self.status = "Finish Spotify sign-in in your browser."
+                try await account.connect { NSWorkspace.shared.open($0) }
+                self.api?.spotify = account
+                self.spotifyConnected = true
+                if self.connected { try await self.reload() } else { self.status = "Spotify connected." }
+            }
+        } catch { status = error.localizedDescription }
+    }
+
+    func disconnectSpotify() {
+        guard !busy else { return }
+        do {
+            try spotify?.disconnect()
+            spotifyConnected = false
+            if connected { refresh() }
+            status = "Spotify disconnected on this Mac."
         } catch { status = error.localizedDescription }
     }
 
@@ -104,7 +177,7 @@ final class PlaylistLibrary: ObservableObject {
             guard size <= 65_536 else { throw YouTubeAccountError("This credentials file is too large.") }
             try account.configure(json: Data(contentsOf: url))
             self.account = account
-            api = YouTubePlaylists(token: { try await account.accessToken() })
+            installSources(account)
             configured = true; connected = false
             self.accountRevision += 1
             self.saveScopeID = UUID()
@@ -187,7 +260,7 @@ final class PlaylistLibrary: ObservableObject {
     func confirmDelete() {
         guard canReorder, let selected else { return }
         let scope = saveAccountScope
-        let alert = PlaylistDialogs.deletion(title: selected.title)
+        let alert = PlaylistDialogs.deletion(title: selected.title, onThisMac: LocalPlaylists.owns(selected.id))
         guard alert.runModal() == .alertSecondButtonReturn else { return }
         guard scope == saveAccountScope, canReorder, self.selected?.id == selected.id else { return }
         delete(selected)
@@ -199,7 +272,7 @@ final class PlaylistLibrary: ObservableObject {
             self.playlists.removeAll { $0.id == playlist.id }
             if self.selected?.id == playlist.id { self.selected = nil; self.items = [] }
             if self.destination == playlist.id { self.destination = self.playlists.first?.id ?? "" }
-            self.status = "Playlist deleted from YouTube."
+            self.status = LocalPlaylists.owns(playlist.id) ? "Mix deleted." : "Playlist deleted from YouTube."
         })
     }
 
@@ -654,11 +727,12 @@ final class PlaylistLibrary: ObservableObject {
         return (alert, field)
     }
 
-    static func deletion(title: String) -> NSAlert {
+    static func deletion(title: String, onThisMac: Bool = false) -> NSAlert {
         let alert = styledAlert()
         alert.alertStyle = .warning
         alert.messageText = "Do you really want to remove the playlist?"
-        alert.informativeText = "“\(title)” will be permanently deleted from YouTube. The videos themselves are not deleted."
+        alert.informativeText = onThisMac ? "The mix “\(title)” will be permanently deleted from this Mac. The tracks themselves are not affected."
+            : "“\(title)” will be permanently deleted from YouTube. The videos themselves are not deleted."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Remove playlist")
         // Return must never approve destruction by default.

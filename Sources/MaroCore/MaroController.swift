@@ -125,6 +125,7 @@ public final class MaroController {
         let loaded = try await store.load()
         // A cached source can be revoked or expire early; one fresh resolve follows.
         @MainActor func prepare(_ video: VideoSummary, _ position: Double, speculative: Bool) async throws -> PreparedPlayback {
+            if video.isSpotify { return try await engine.prepareSpotify(video, positionSeconds: position) }
             if let cached = await source.cachedResolution(videoID: video.id) {
                 do { return try await engine.prepare(cached, positionSeconds: position) }
                 catch is CancellationError { throw CancellationError() }
@@ -220,6 +221,8 @@ public final class MaroController {
         await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
+    /// Where state.json lives; other per-user files (e.g. mixes) sit beside it.
+    public var dataDirectory: URL { store.file.deletingLastPathComponent() }
     public var hasForegroundMetadataRequest: Bool { metadataRequests.foregroundActive }
     public var metadataProviderVersion: String { sourceBuild }
     public func cancelForegroundMetadataSearch() { metadataRequests.cancelForeground() }
@@ -681,7 +684,8 @@ public final class MaroController {
     }
 
     private func warm(_ video: VideoSummary, lane: WarmLane) {
-        guard let warmVideo, !isShutDown, !needsUpdate, engine.loadedVideo?.id != video.id,
+        // Spotify.app cannot buffer a second track; there is nothing to warm.
+        guard let warmVideo, !video.isSpotify, !isShutDown, !needsUpdate, engine.loadedVideo?.id != video.id,
               !warmTasks.values.contains(where: { $0.id == video.id }),
               !warmed.contains(where: { $0.prepared.video.id == video.id }) else { return }
         // Never cancel a running warm: that would kill the prefetch interpreter.
@@ -786,6 +790,12 @@ public final class MaroController {
                 errorMessage = "Media access failed. Try again or choose another video."
             }
             enqueueSave()
+        case .interrupted:
+            if seekTask != nil { cancelTimelineSeek() }
+            if !selecting { wantsPlayback = false }
+            playback = .paused
+            capturePosition()
+            enqueueSave()
         case .failed:
             if seekTask != nil { failTimelineSeek(); return }
             capturePosition()
@@ -858,6 +868,7 @@ public final class MaroController {
 
     private func message(_ error: any Error) -> String {
         if let error = error as? ExtractorFailure { return error.message }
+        if let error = error as? SpotifyFailure { return error.message }
         if let error = error as? AudioPreparationFailure {
             switch error {
             case .unsupportedCodec: return "This audio format is not supported by the player. Choose another video."

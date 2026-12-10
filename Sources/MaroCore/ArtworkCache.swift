@@ -64,7 +64,7 @@ public actor ArtworkCache {
     }
 
     nonisolated static func allowedURL(_ url: URL) -> Bool {
-        url.scheme == "https" && ["i.ytimg.com", "img.youtube.com"].contains(url.host ?? "")
+        url.scheme == "https" && ["i.ytimg.com", "img.youtube.com", "i.scdn.co"].contains(url.host ?? "")
             && url.user == nil && url.password == nil && (url.port == nil || url.port == 443)
             && url.absoluteString.utf8.count <= 8192
     }

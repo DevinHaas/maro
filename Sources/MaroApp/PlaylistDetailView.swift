@@ -316,7 +316,7 @@ struct PlaylistTrackRow: View {
                     .opacity(item.video == nil ? 0.5 : 1)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(item.title).font(.system(size: 14, weight: .medium)).foregroundStyle(active ? AppDesign.Accent.primary : AppDesign.Text.primary).lineLimit(1)
-                    Text(item.video.map { $0.creator.isEmpty ? "Video" : $0.creator } ?? "Unavailable · skipped during playback")
+                    Text(item.video.map { $0.creator.isEmpty && !$0.isSpotify ? "Video" : $0.sourcedCreator } ?? "Unavailable · skipped during playback")
                         .font(.system(size: 11)).foregroundStyle(AppDesign.muted).lineLimit(1)
                 }.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .ignore)
                     .accessibilityIdentifier("playlist-track-title-\(item.id)")

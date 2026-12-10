@@ -172,7 +172,7 @@ public final class YouTubeAccount {
         }
     }
 
-    private static func random() throws -> String {
+    static func random() throws -> String {
         var bytes = [UInt8](repeating: 0, count: 32)
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
             throw YouTubeAccountError("Could not securely start Google sign-in.")
@@ -180,7 +180,7 @@ public final class YouTubeAccount {
         return base64(Data(bytes))
     }
 
-    private static func base64(_ data: Data) -> String {
+    static func base64(_ data: Data) -> String {
         data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
@@ -191,14 +191,16 @@ public final class YouTubeAccount {
 final class OAuthCallback {
     private let listener: NWListener
     private let state: String
+    private let provider: String
     private var ready: CheckedContinuation<String, Error>?
     private var waiting: CheckedContinuation<String, Error>?
     private var result: Result<String, Error>?
     private var timeout: Task<Void, Never>?
     private var connections: [NWConnection] = []
 
-    init(state: String) throws {
+    init(state: String, provider: String = "Google") throws {
         self.state = state
+        self.provider = provider
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
@@ -207,7 +209,7 @@ final class OAuthCallback {
     func start() async throws -> String {
         timeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(180)) } catch { return }
-            self?.finish(.failure(YouTubeAccountError("Google sign-in timed out. Connect again to retry.")))
+            self?.finish(.failure(YouTubeAccountError("\(self?.provider ?? "") sign-in timed out. Connect again to retry.")))
         }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -221,7 +223,7 @@ final class OAuthCallback {
                                 self.ready?.resume(returning: "http://127.0.0.1:\(port.rawValue)/oauth/callback")
                                 self.ready = nil
                             }
-                        case .failed: self.finish(.failure(YouTubeAccountError("Could not start the local Google sign-in callback.")))
+                        case .failed: self.finish(.failure(YouTubeAccountError("Could not start the local \(self.provider) sign-in callback.")))
                         default: break
                         }
                     }
@@ -271,7 +273,7 @@ final class OAuthCallback {
                 }
                 let result: Result<String, Error>
                 if fields.contains(where: { $0.name == "error" }) {
-                    result = .failure(YouTubeAccountError("Google sign-in was declined. Connect again when ready."))
+                    result = .failure(YouTubeAccountError("\(self.provider) sign-in was declined. Connect again when ready."))
                 } else if fields.filter({ $0.name == "code" }).count == 1,
                           let code = fields.first(where: { $0.name == "code" })?.value, !code.isEmpty {
                     result = .success(code)
@@ -295,7 +297,7 @@ final class OAuthCallback {
         timeout?.cancel(); timeout = nil
         listener.cancel()
         connections.forEach { $0.cancel() }; connections.removeAll()
-        if let ready { ready.resume(throwing: YouTubeAccountError("Google sign-in could not start.")); self.ready = nil }
+        if let ready { ready.resume(throwing: YouTubeAccountError("\(provider) sign-in could not start.")); self.ready = nil }
         waiting?.resume(with: result); waiting = nil
     }
 }

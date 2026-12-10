@@ -10,6 +10,8 @@ public enum PlaybackEvent: Equatable, Sendable {
     case timelineChanged
     case position(Double)
     case failed(domain: String, code: Int)
+    /// The output was taken over externally (e.g. another track chosen in Spotify.app).
+    case interrupted
 }
 
 /// Immutable ownership bag. Framework observer removal is safe during destruction;

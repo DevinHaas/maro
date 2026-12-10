@@ -34,6 +34,9 @@ enum ApplicationRoute: Equatable {
     private var previewID = UUID()
     private let previewDelay: @Sendable (Duration) async throws -> Void
     @Published var actionError: String?
+    @Published private(set) var spotifyResults: [VideoSummary] = []
+    @Published private(set) var spotifyError: String?
+    private var spotifyTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
     private var selectionTask: Task<Void, Never>?
     private var libraryObservation: AnyCancellable?
@@ -122,6 +125,22 @@ enum ApplicationRoute: Equatable {
         navigate(.search)
         searchTask?.cancel()
         searchTask = Task { await controller.search(query); render() }
+        searchSpotify(query)
+    }
+    /// Spotify results sit above YouTube's; both play through the same controller.
+    private func searchSpotify(_ query: String) {
+        spotifyTask?.cancel(); spotifyResults = []; spotifyError = nil
+        guard library.spotifyConnected, let spotify = library.spotify else { return }
+        spotifyTask = Task { [weak self] in
+            do {
+                let results = try await spotify.search(query)
+                guard !Task.isCancelled else { return }
+                self?.spotifyResults = results
+            } catch {
+                guard !Task.isCancelled, !(error is CancellationError) else { return }
+                self?.spotifyError = error.localizedDescription
+            }
+        }
     }
     func retrySearch() { submitSearch(searchState.query) }
     func setSearchSeeds(videos: [VideoSummary], queries: [String]) {

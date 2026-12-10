@@ -15,18 +15,32 @@ public enum PlaybackFailure: Error, Equatable, Sendable {
 public final class PreparedPlayback {
     public let video: VideoSummary
     private var player: AVPlayer?
+    /// Spotify cannot preload; a Spotify preparation is only a start position for Spotify.app.
+    private var spotifyPosition: Double?
 
     fileprivate init(video: VideoSummary, player: AVPlayer) {
         self.video = video
         self.player = player
     }
 
-    var isReady: Bool { player?.currentItem?.status == .readyToPlay }
+    fileprivate init(video: VideoSummary, spotifyPosition: Double) {
+        self.video = video
+        self.spotifyPosition = spotifyPosition
+    }
+
+    var isReady: Bool { spotifyPosition != nil || player?.currentItem?.status == .readyToPlay }
+    fileprivate var isSpotify: Bool { spotifyPosition != nil }
 
     fileprivate func consume() throws -> AVPlayer {
         guard let player else { throw PlaybackFailure.alreadyCommitted }
         self.player = nil
         return player
+    }
+
+    fileprivate func consumeSpotify() throws -> Double {
+        guard let spotifyPosition else { throw PlaybackFailure.alreadyCommitted }
+        self.spotifyPosition = nil
+        return spotifyPosition
     }
 }
 
@@ -43,27 +57,53 @@ public final class PlaybackEngine {
     public private(set) var playbackID: UUID?
     public var onEvent: (@MainActor (PlaybackEvent) -> Void)?
     public private(set) var loadedVideo: VideoSummary?
+    private let spotifyApp: SpotifyDesktop
+    /// Non-nil while Spotify.app, not the AVPlayer, is the audible output.
+    private var spotify: SpotifyPlayback?
 
-    public init() {}
+    private struct SpotifyPlayback {
+        var uri: String
+        var started = false
+        var startedAt = ProcessInfo.processInfo.systemUptime
+        var seenTrack = false
+        var reportedPlaying = false
+        var pendingSeek: Double?
+        var position: Double
+        var anchor = ProcessInfo.processInfo.systemUptime
+        var playing = false
+        var duration: Double?
+        var poll: Task<Void, Never>?
+    }
+
+    public init(spotify: SpotifyDesktop = SpotifyDesktop()) { spotifyApp = spotify }
 
     public var positionSeconds: Double {
+        if let spotify {
+            let elapsed = spotify.playing ? ProcessInfo.processInfo.systemUptime - spotify.anchor : 0
+            return min(spotify.position + elapsed, spotify.duration ?? .infinity)
+        }
         let seconds = player.currentTime().seconds
         return seconds.isFinite ? max(0, seconds) : 0
     }
-    public var isPlaying: Bool { player.rate != 0 }
-    /// Player gain only; never changes the system output volume.
+    public var isPlaying: Bool { spotify?.playing ?? (player.rate != 0) }
+    /// Player gain only; never changes the system output volume. Spotify.app follows it.
     public var volume: Double {
         get { Double(player.volume) }
         set {
             guard newValue.isFinite else { return }
             player.volume = Float(min(1, max(0, newValue)))
+            if spotify?.started == true { try? spotifyApp.setVolume(volume) }
         }
     }
     var isMuted: Bool { player.isMuted }
-    public var hasItem: Bool { player.currentItem != nil }
-    public var hasReadyItem: Bool { canReuseItem && player.currentItem?.status == .readyToPlay }
+    public var hasItem: Bool { spotify != nil || player.currentItem != nil }
+    public var hasReadyItem: Bool { spotify != nil || canReuseItem && player.currentItem?.status == .readyToPlay }
 
     public var timeline: PlaybackTimeline? {
+        if let spotify {
+            guard let duration = spotify.duration ?? loadedVideo?.durationSeconds else { return nil }
+            return PlaybackTimeline(duration: duration, ranges: [0...duration])
+        }
         guard hasReadyItem, let item = player.currentItem else { return nil }
         let ranges = item.seekableTimeRanges.compactMap { value -> ClosedRange<Double>? in
             let range = value.timeRangeValue
@@ -78,6 +118,8 @@ public final class PlaybackEngine {
     /// the latest play/pause intent after the seek, just as it does after preparation.
     func seekLoaded(to seconds: Double, invalidateOnFailure: Bool = true,
                     deadline: ContinuousClock.Instant = .now.advanced(by: .seconds(10))) async throws {
+        guard seconds.isFinite, seconds >= 0 else { throw PlaybackFailure.invalidPosition }
+        if spotify != nil { try seekSpotify(to: seconds); return }
         guard let item = player.currentItem, item.status == .readyToPlay else { throw PlaybackFailure.itemFailed }
         guard seconds.isFinite, seconds >= 0 else { throw PlaybackFailure.invalidPosition }
         do {
@@ -89,6 +131,16 @@ public final class PlaybackEngine {
         }
         try Task.checkCancellation()
         guard player.currentItem === item else { throw PlaybackFailure.superseded }
+    }
+
+    /// Spotify.app streams Spotify tracks itself; preparation only makes sure it is running.
+    public func prepareSpotify(_ video: VideoSummary, positionSeconds: Double = 0) async throws -> PreparedPlayback {
+        try video.validate()
+        guard video.isSpotify else { throw PlaybackFailure.itemFailed }
+        guard positionSeconds.isFinite, positionSeconds >= 0 else { throw PlaybackFailure.invalidPosition }
+        try await spotifyApp.ensureRunning()
+        try Task.checkCancellation()
+        return PreparedPlayback(video: video, spotifyPosition: positionSeconds)
     }
 
     public func prepare(_ audio: ResolvedAudio, positionSeconds: Double = 0) async throws -> PreparedPlayback {
@@ -175,9 +227,11 @@ public final class PlaybackEngine {
 
     /// The controller checks its operation identity immediately before this call.
     public func commit(_ prepared: PreparedPlayback, autoplay: Bool) throws {
+        if prepared.isSpotify { try commitSpotify(prepared, autoplay: autoplay); return }
         let replacement = try prepared.consume()
         guard replacement.currentItem?.status == .readyToPlay else { throw PlaybackFailure.itemFailed }
         replacement.volume = player.volume
+        leaveSpotify()
         transportGeneration += 1
         observation = nil
         let id = UUID()
@@ -200,6 +254,12 @@ public final class PlaybackEngine {
     public func pause() {
         transportGeneration += 1
         playbackRequested = false
+        if spotify != nil {
+            if spotify?.started == true { try? spotifyApp.pause() }
+            anchorSpotify()
+            spotify?.playing = false
+            spotify?.reportedPlaying = false
+        }
         // Request silence immediately. AVPlayer can publish delayed rate/mute
         // values after pause; observers reconcile them with this latest intent.
         player.isMuted = true
@@ -207,6 +267,12 @@ public final class PlaybackEngine {
     }
 
     public func resume() throws {
+        if spotify != nil {
+            transportGeneration += 1
+            playbackRequested = true
+            try startOrResumeSpotify()
+            return
+        }
         guard player.currentItem != nil else { throw PlaybackFailure.noLoadedVideo }
         guard player.currentItem?.status != .failed else { throw PlaybackFailure.itemFailed }
         transportGeneration += 1
@@ -217,6 +283,13 @@ public final class PlaybackEngine {
 
     public func replay() async throws {
         try Task.checkCancellation()
+        if spotify != nil {
+            transportGeneration += 1
+            try seekSpotify(to: 0)
+            playbackRequested = true
+            try startOrResumeSpotify()
+            return
+        }
         guard let item = player.currentItem else { throw PlaybackFailure.noLoadedVideo }
         transportGeneration += 1
         let generation = transportGeneration
@@ -236,6 +309,7 @@ public final class PlaybackEngine {
     public func stop() {
         transportGeneration += 1
         playbackRequested = false
+        leaveSpotify()
         playbackID = nil
         observation = nil
         player.isMuted = true
@@ -269,21 +343,167 @@ public final class PlaybackEngine {
     private func seek(_ item: AVPlayerItem, seconds: Double, deadline: ContinuousClock.Instant) async throws {
         seekGeneration += 1
         let generation = seekGeneration
-        var completed: Bool?
+        let completion = SeekCompletion()
         item.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
                   toleranceBefore: .zero, toleranceAfter: .zero) { success in
-            Task { @MainActor in completed = success }
+            Task { @MainActor in completion.success = success }
         }
         defer {
             // An older completion must not cancel a newer seek on the same item.
             if seekGeneration == generation { item.cancelPendingSeeks() }
         }
-        while completed == nil {
+        while completion.success == nil {
             guard seekGeneration == generation else { throw PlaybackFailure.superseded }
             guard ContinuousClock().now < deadline else { throw PlaybackFailure.preparationTimedOut }
             try await Task.sleep(for: .milliseconds(25))
         }
         guard seekGeneration == generation else { throw PlaybackFailure.superseded }
-        guard completed == true else { throw PlaybackFailure.seekFailed }
+        guard completion.success == true else { throw PlaybackFailure.seekFailed }
+    }
+
+    // MARK: Spotify.app output
+
+    private func commitSpotify(_ prepared: PreparedPlayback, autoplay: Bool) throws {
+        let position = try prepared.consumeSpotify()
+        leaveSpotify()
+        transportGeneration += 1
+        observation = nil
+        let id = UUID()
+        playbackID = id
+        player.isMuted = true
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        canReuseItem = true
+        playbackRequested = autoplay
+        loadedVideo = prepared.video
+        spotify = SpotifyPlayback(uri: prepared.video.id, pendingSeek: position > 0 ? position : nil,
+                                  position: position, duration: prepared.video.durationSeconds)
+        if autoplay {
+            do { try startOrResumeSpotify() }
+            catch { spotify = nil; loadedVideo = nil; playbackID = nil; throw error }
+        }
+        spotify?.poll = Task { [weak self] in await self?.pollSpotify(playbackID: id) }
+    }
+
+    private func startOrResumeSpotify() throws {
+        guard var current = spotify else { throw PlaybackFailure.noLoadedVideo }
+        if current.started, current.seenTrack {
+            try spotifyApp.resume()
+        } else {
+            try spotifyApp.play(current.uri)
+            current.started = true
+            current.seenTrack = false
+            current.startedAt = ProcessInfo.processInfo.systemUptime
+            if current.pendingSeek == nil, current.position > 0 { current.pendingSeek = current.position }
+            try? spotifyApp.setVolume(volume)
+        }
+        spotify = current
+    }
+
+    private func seekSpotify(to seconds: Double) throws {
+        guard spotify != nil else { throw PlaybackFailure.noLoadedVideo }
+        let target = min(seconds, spotify?.duration ?? seconds)
+        if spotify?.seenTrack == true { try spotifyApp.seek(to: target) }
+        else { spotify?.pendingSeek = target }
+        spotify?.position = target
+        spotify?.anchor = ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Freezes the interpolated position, e.g. before pausing.
+    private func anchorSpotify() {
+        guard spotify != nil else { return }
+        let position = positionSeconds
+        spotify?.position = position
+        spotify?.anchor = ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Hands audio back to the AVPlayer: silence Spotify without touching its own queue.
+    private func leaveSpotify() {
+        guard let current = spotify else { return }
+        current.poll?.cancel()
+        if current.started { try? spotifyApp.pause() }
+        spotify = nil
+    }
+
+    /// ponytail: polling, 100 ms near a track's end and 500 ms otherwise. Spotify may start its
+    /// next track for up to ~100 ms before Maro pauses it; there is no gapless handoff.
+    private func pollSpotify(playbackID id: UUID) async {
+        var failures = 0
+        // Keeps running after an end or interruption so a later replay/resume is observed too.
+        while !Task.isCancelled, playbackID == id, spotify != nil {
+            if spotify?.started == true {
+                var state: SpotifyDesktop.State?
+                var answered = true
+                do { state = try spotifyApp.state(); failures = 0 }
+                catch { failures += 1; answered = failures > 3 }
+                if answered, playbackID == id {
+                    for event in observeSpotify(state) {
+                        guard playbackID == id else { return }
+                        onEvent?(event)
+                    }
+                }
+            }
+            let remaining = (spotify?.duration ?? .infinity) - positionSeconds
+            try? await Task.sleep(for: .milliseconds(remaining < 2.5 ? 100 : 500))
+        }
+    }
+
+    /// Folds one Spotify.app sample into the engine and returns the event it implies.
+    private func observeSpotify(_ state: SpotifyDesktop.State?) -> [PlaybackEvent] {
+        guard var current = spotify else { return [] }
+        let now = ProcessInfo.processInfo.systemUptime
+        defer { spotify = current }
+        guard let state, state.trackURI == current.uri else {
+            if current.seenTrack {
+                if let duration = current.duration, current.position >= duration - 3 { return [finishSpotify(&current)] }
+                // Someone picked another track in Spotify, or Spotify quit: stop driving it.
+                current.started = false; current.playing = false; current.reportedPlaying = false
+                playbackRequested = false
+                return [.interrupted]
+            }
+            if now - current.startedAt > 8 {
+                // Spotify never played the requested track (unavailable in this region, or not responding).
+                current.started = false
+                return [.failed(domain: "Spotify", code: 0)]
+            }
+            return []
+        }
+        current.duration = state.durationSeconds ?? current.duration
+        if !current.seenTrack {
+            current.seenTrack = true
+            if let target = current.pendingSeek {
+                try? spotifyApp.seek(to: target)
+                current.pendingSeek = nil
+                current.anchor = now
+                current.playing = state.playing
+                return []  // This sample predates the seek.
+            }
+        }
+        let previous = current.position + (current.playing ? now - current.anchor : 0)
+        if let duration = current.duration, previous >= duration - 3,
+           state.positionSeconds + 5 < previous   // Spotify repeated or moved on with the same track
+            || !state.playing && playbackRequested && (state.positionSeconds + 1 < previous || state.positionSeconds >= duration - 1.5) {
+            return [finishSpotify(&current)]
+        }
+        current.position = state.positionSeconds
+        current.anchor = now
+        current.playing = state.playing
+        if state.playing && !playbackRequested { try? spotifyApp.pause(); current.playing = false }
+        let started = current.playing && !current.reportedPlaying
+        current.reportedPlaying = current.playing
+        let position = PlaybackEvent.position(min(current.position, current.duration ?? .infinity))
+        return started ? [.started, position] : [position]
+    }
+
+    private func finishSpotify(_ current: inout SpotifyPlayback) -> PlaybackEvent {
+        try? spotifyApp.pause()
+        current.playing = false; current.reportedPlaying = false
+        // A replay must start the track again; Spotify may already sit on its next one.
+        current.started = false; current.seenTrack = false
+        current.position = current.duration ?? current.position
+        current.anchor = ProcessInfo.processInfo.systemUptime
+        return .ended
     }
 }
+
+@MainActor private final class SeekCompletion { var success: Bool? }

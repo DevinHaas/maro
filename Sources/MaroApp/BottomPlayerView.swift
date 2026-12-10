@@ -42,7 +42,7 @@ struct BottomPlayerView: View {
                 } else {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(video?.title ?? "Choose a video").font(.system(size: 12, weight: .medium)).lineLimit(1)
-                        Text(video?.creator ?? "Search YouTube to start listening").font(.system(size: 10)).foregroundStyle(AppDesign.muted).lineLimit(1)
+                        Text(video?.sourcedCreator ?? "Search YouTube to start listening").font(.system(size: 10)).foregroundStyle(AppDesign.muted).lineLimit(1)
                     }
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).clipped()
