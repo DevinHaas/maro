@@ -69,7 +69,7 @@ def install(app, prefix):
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     if info.get("CFBundleExecutable") != "Maro":
         raise ValueError("Not a Maro bundle")
-    if info.get("CFBundleVersion") == "dev-3":
+    if not info.get("CFBundleVersion", "").endswith("-dev"):  # standalone bundles carry the worker
         for name in ("python/bin/python3", "maro-extractor.py", "worker.json"):
             if not (app / "Contents/Resources" / name).is_file():
                 raise ValueError(f"Incomplete worker package: {name}")

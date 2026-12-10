@@ -48,6 +48,7 @@ def main():
             source = root / ".build/tools" / notice["file"]
             if not source.is_file() or hashlib.sha256(source.read_bytes()).hexdigest() != notice["sha256"]:
                 parser.error("Missing or modified third-party notice; rerun the build-time fetch scripts.")
+    version = (root / "VERSION").read_text().strip()
     macos = app / "Contents" / "MacOS"
     macos.mkdir(parents=True)
     resources = app / "Contents" / "Resources"
@@ -78,25 +79,36 @@ def main():
         nested = sorted(native, key=lambda path: ("bin" in path.parts, str(path))) + nested
     for executable in ("Maro", "maroctl"):
         shutil.copy2(build / executable, macos / executable)
+    # Ship the SketchyBar plugin inside the app so Homebrew and zip installs can source it directly.
+    (resources / "sketchybar").mkdir()
+    shutil.copy2(root / "integrations/sketchybar/plugins/maro.py", resources / "sketchybar/maro.py")
     info = {
         "CFBundleIdentifier": "local.maro.player.development",
         "CFBundleName": "Maro",
         "CFBundleDisplayName": "Maro",
         "CFBundleExecutable": "Maro",
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": "0.1.0",
-        "CFBundleVersion": "dev-3" if args.standalone else "dev-1",
+        # VERSION is the single source of truth; release tags must match it (see release.yml).
+        "CFBundleShortVersionString": version,
+        "CFBundleVersion": version if args.standalone else version + "-dev",
         "LSMinimumSystemVersion": json.loads((root / "Resources/runtime.json").read_text())["minimumMacOSVersion"]
             if args.standalone else "13.0",
         "LSUIElement": True,
         "NSHighResolutionCapable": True,
+        "NSAppleEventsUsageDescription": "Maro controls the Spotify app to play Spotify tracks in your mixes.",
     }
     with (app / "Contents" / "Info.plist").open("wb") as stream:
         plistlib.dump(info, stream)
     for target in nested:
         subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(target)], check=True)
+    # The hardened runtime blocks Apple Events (used to drive Spotify.app) without this entitlement.
+    entitlements = app.parent / "Maro.entitlements"
+    with entitlements.open("wb") as stream:
+        plistlib.dump({"com.apple.security.automation.apple-events": True}, stream)
     for target in (macos / "maroctl", macos / "Maro", app):
-        subprocess.run(["/usr/bin/codesign", "--force", "--options", "runtime", "--sign", "-", str(target)], check=True)
+        extra = ["--entitlements", str(entitlements)] if target != macos / "maroctl" else []
+        subprocess.run(["/usr/bin/codesign", "--force", "--options", "runtime", *extra, "--sign", "-", str(target)], check=True)
+    entitlements.unlink()
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)], check=True)
     print(f"Development bundle: {app}")
     print("Pinned extractor/runtime bundled; ad-hoc acceptance build, not notarized." if args.standalone else

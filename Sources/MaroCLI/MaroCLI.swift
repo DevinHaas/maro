@@ -10,12 +10,21 @@ struct MaroCLI {
            maroctl [--socket PATH] select VIDEO_ID
            maroctl [--socket PATH] favorite toggle|remove VIDEO_ID
            maroctl bar-displays
+           maroctl --version
     Select uses a video already known to Maro. Output is one JSON response line.
     """
 
     @MainActor static func main() async {
         var arguments = Array(CommandLine.arguments.dropFirst())
         if arguments == ["--help"] { print(usage); return }
+        if arguments == ["--version"] {
+            // Resolve Homebrew's symlink to Maro.app/Contents/MacOS/maroctl; `swift run` builds have no Info.plist.
+            let app = Bundle.main.executableURL?.resolvingSymlinksInPath()
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            print(app.flatMap(Bundle.init(url:))?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+                  ?? "development build")
+            return
+        }
         if arguments == ["bar-displays"] {
             let displays: [[String: Any]] = NSScreen.screens.compactMap { screen in
                 guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }

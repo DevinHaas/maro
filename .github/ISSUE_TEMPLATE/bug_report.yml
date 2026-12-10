@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in Maro does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Search for ...
+        2. Click ...
+  - type: input
+    id: version
+    attributes:
+      label: Maro version
+      description: Run `maroctl --version`.
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Playback, Search, YouTube playlists, Spotify or mixes, SketchyBar, maroctl or Raycast, Install or update, Other]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or screenshots
+      description: Paste `maroctl status` output or attach screenshots. Remove anything private.

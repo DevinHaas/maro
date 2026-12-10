@@ -1,0 +1,40 @@
+name: Release
+
+# Push a tag that matches VERSION (for example v0.2.0) to publish a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest  # Apple silicon runner; the bundled tools are arm64.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Check the tag matches VERSION
+        run: test "${GITHUB_REF_NAME#v}" = "$(cat VERSION)"
+      - name: Build
+        run: swift build -c release
+      - name: Fetch pinned yt-dlp, Node and Python worker
+        run: |
+          python3 scripts/fetch-extractor.py
+          python3 scripts/fetch-runtime.py
+          python3 scripts/fetch-worker.py
+      - name: Bundle and zip
+        run: |
+          python3 scripts/bundle-development-app.py "$(swift build -c release --show-bin-path)" dist/Maro.app --standalone
+          ditto -c -k --sequesterRsrc --keepParent dist/Maro.app dist/Maro-arm64.zip
+          (cd dist && shasum -a 256 Maro-arm64.zip > Maro-arm64.zip.sha256)
+      - name: Release notes from CHANGELOG.md
+        run: awk -v v="[$(cat VERSION)]" '/^## /{p = index($0, v) > 0; next} p' CHANGELOG.md > dist/notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/Maro-arm64.zip dist/Maro-arm64.zip.sha256
+          --title "Maro $GITHUB_REF_NAME" --notes-file dist/notes.md

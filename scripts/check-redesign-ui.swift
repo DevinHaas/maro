@@ -389,7 +389,7 @@ actor RedesignFixtureResponses {
         } else if url.path.hasSuffix("/playlists") {
             payload = ["items": (0..<9).map { index in
                 ["id": "playlist\(index)", "snippet": ["title": ["Late night jazz", "Lofi focus", "Electronic discoveries", "Quiet afternoons", "Piano favourites", "Ambient journeys", "Weekend listening", "Café classics", "Long names remain readable in the library"][index],
-                    "description": "A collection for unhurried listening.", "channelTitle": "Local acceptance fixture",
+                    "description": "A collection for unhurried listening.", "channelTitle": "Maro",
                     "thumbnails": ["medium": ["url": index == 8 ? "https://i.ytimg.com/vi/failed-fixture-cover/hqdefault.jpg" : "https://i.ytimg.com/vi/fixture0000/hqdefault.jpg"]]],
                  "contentDetails": ["itemCount": order.count], "status": ["privacyStatus": "private"]] as [String: Any]
             }]

@@ -1,8 +1,9 @@
-# SketchyBar integration (development)
+# SketchyBar integration
 
-These files are repository-owned. The managed installer deploys the plugin with
-the matching Maro app/CLI; the native card requires the new `player` command.
-The existing Spotify integration is independent and must remain untouched.
+Setup instructions are in the [README](../../README.md#sketchybar). This page
+explains how the item works. Release builds ship the plugin at
+`Maro.app/Contents/Resources/sketchybar/maro.py`; `scripts/install.py` copies it
+next to a matching `maroctl` wrapper. Other SketchyBar items are never touched.
 
 The item module expects `plugins/maro.py` under `PLUGIN_DIR`. It registers only
 `maro.*` items and `maro_state_changed`, then pulls a fresh authoritative snapshot.
@@ -23,7 +24,7 @@ AppKit/SwiftUI card gives each action a distinct hit target without another app,
 dependency, or playback controller. The card reads the same controller snapshots
 and bounded thumbnail cache; progress updates stay in-process.
 
-Development overrides must be exported before sourcing the item:
+For development, export overrides before the Maro lines in `sketchybarrc`:
 
 ```sh
 export MAROCTL=/absolute/path/to/maroctl
@@ -52,10 +53,6 @@ Native card routing and shared artwork state are checked by the opt-in probe
 fixture state and temporarily adds/removes Maro-only items. It refuses an existing
 Maro installation and verifies the original item list after cleanup. The unused
 custom event remains until the next ordinary bar reload.
-
-Current remaining gates: visual layout,
-hot reload during playback, and reversible installation. Do not call this ready
-for daily use until those gates pass.
 
 Run `python3 scripts/check-sketchybar-renderer.py` for offline anchor routing and
 migration checks. `scripts/check-player-card.swift`, compiled with PlayerWindow.swift

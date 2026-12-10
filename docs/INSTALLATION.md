@@ -1,10 +1,11 @@
-# Local acceptance installation
+# Installing from source
 
-Maro is currently an arm64, macOS 13.5+ acceptance build with ad-hoc signing.
-It is not notarized. Live reliability, visual acceptance and sustained listening
-are still pending; see PROGRESS.md before daily use.
+Most people should install Maro with Homebrew or from the
+[latest release](https://github.com/DevinHaas/maro/releases/latest); see the
+[README](../README.md#install). This page covers the managed installer for
+bundles you build yourself. It needs Apple silicon and macOS 13.5 or later.
 
-Build a standalone bundle using the commands in README.md. Choose a new,
+Build a standalone bundle as described in [Build from source](../README.md#build-from-source). Choose a new,
 dedicated installation folder, then run:
 
 ```sh
@@ -20,14 +21,11 @@ or reload your bar configuration. Python 3 and SketchyBar must be installed;
 `MARO_PYTHON` and `SKETCHYBAR_BIN` override their default paths.
 
 Standalone packages contain pinned upstream project/component notices under
-`Contents/Resources`; packaging refuses missing or modified notice files. The
-current checked and installed artifact is `.build/acceptance-navigation/Maro.app`.
+`Contents/Resources`; packaging refuses missing or modified notice files.
 
-The local acceptance installation is now at `~/Applications/Maro Local` and its
-Maro source block is enabled in `~/.config/sketchybar/sketchybarrc`. The pre-change
-backup is `sketchybarrc.maro-backup-06adb319910c4c82ac8f8997c7beb962` beside that file.
-To remove integration later, remove only the `# BEGIN MARO` / `# END MARO` block;
-do not restore the entire backup over subsequent unrelated edits.
+To let Maro add the `source` line for you, use `scripts/enable-bar.py`. It appends a
+`# BEGIN MARO` / `# END MARO` block and saves a backup beside the config first.
+To remove the integration later, delete only that block.
 
 Use the installed `bin/maroctl` launcher; it selects the app in this installation
 for bounded launch recovery. Existing playback state and favorites remain in
