@@ -184,6 +184,10 @@ import SwiftUI
         try check(app.previewOpen && app.previewFocusedIndex == 0, "down arrow must move the search preview")
         try await press("", keyCode: 53)
         try check(!app.previewOpen, "Escape must close the search preview")
+        try check(field.currentEditor() != nil, "Escape from a preview row returns to the search field")
+        try await press("", keyCode: 53)
+        try check(field.currentEditor() == nil && !app.searchFocused && !app.previewOpen,
+                  "Escape while typing must leave the search bar")
         window.makeFirstResponder(field); try await settle()
         try await press("\r"); try await settle(300)
         try check(app.route == .search && app.searchState.query == "hjkl", "Return must submit the search")

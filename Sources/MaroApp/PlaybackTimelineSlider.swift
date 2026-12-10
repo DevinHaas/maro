@@ -33,7 +33,7 @@ struct PlaybackTimelineSlider: NSViewRepresentable {
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 200, height: 18))
-        cell = TimelineCell()
+        cell = PlaybackSliderCell()
         minValue = 0
         maxValue = 1
         isContinuous = true
@@ -139,9 +139,7 @@ class PlaybackSliderCell: NSSliderCell {
         NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY,
             width: track.width * min(1, max(0, fraction)), height: 3), xRadius: 1.5, yRadius: 1.5).fill()
     }
-}
 
-private final class TimelineCell: PlaybackSliderCell {
     override func drawKnob(_ rect: NSRect) {
         guard isEnabled else { return }
         NSColor(AppDesign.Accent.primary).setFill()

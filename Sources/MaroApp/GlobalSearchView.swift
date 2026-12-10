@@ -183,6 +183,10 @@ private struct GlobalSearchField: NSViewRepresentable {
                     if snapshot.loadedVideo != nil { self.app.perform(snapshot.playback == .ended ? .replay : .toggle) }
                     return nil
                 }
+                // Esc while typing leaves the search bar; from a preview row it returns to the field first.
+                if event.keyCode == 53, field.currentEditor() != nil, !self.app.shortcutsOpen {
+                    self.app.closeSearch(); field.window?.makeFirstResponder(nil); return nil
+                }
                 guard self.app.previewOpen else {
                     if event.keyCode == 53, self.app.shortcutsOpen { self.app.shortcutsOpen = false; return nil }
                     return event
