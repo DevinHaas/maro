@@ -46,6 +46,8 @@ struct AppShellView: View {
                 }
         }.sheet(isPresented: Binding(get: { library.pendingVideo != nil }, set: { if !$0 { library.pendingVideo = nil } })) {
             AddToPlaylistSheet(library: library).vimPresentation()
+        }.sheet(isPresented: Binding(get: { library.spotifySetupStep != nil }, set: { if !$0 { library.spotifySetupStep = nil } })) {
+            SpotifySetupSheet(library: library).vimPresentation()
         }.vimNavigation(app.vim)
     }
     private var topBar: some View {
