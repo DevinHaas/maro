@@ -25,7 +25,8 @@ def text(value, limit=120):
 
 
 def video_id(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", value):
+    # YouTube video IDs, or Spotify track URIs from mixes and Spotify search.
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}|spotify:track:[A-Za-z0-9]{22}", value):
         raise ValueError("Invalid video identity")
     return value
 

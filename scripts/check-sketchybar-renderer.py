@@ -23,6 +23,12 @@ for title in ("Short title", long_title):
     labeled = bar.render({"loadedVideo": {"video": dict(video, title=title)}})
     assert labeled.count("label=" + title.strip()) == 2, "Both anchors must retain the full title"
 assert "label=Search music" in bar.render({})
+spotify = dict(video, id="spotify:track:2JRo0gjbX4GrCqBYdRohoo", title="Spotify song")
+assert "label=Spotify song" in bar.render({"loadedVideo": {"video": spotify}}), "Spotify tracks show in the bar too"
+for bad in ("spotify:track:short", "spotify:album:2JRo0gjbX4GrCqBYdRohoo", "abcdefghijk; rm"):
+    try: bar.video_id(bad)
+    except ValueError: pass
+    else: raise AssertionError("Accepted " + bad)
 assert "label=Unavailable" in bar.render(snapshot, error="Unavailable")
 
 calls, requests = [], []

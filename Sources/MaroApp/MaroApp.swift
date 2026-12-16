@@ -11,6 +11,22 @@ struct MaroApp {
         application.setActivationPolicy(.accessory)
         withExtendedLifetime(delegate) { application.run() }
     }
+
+    /// An accessory app has no Edit menu, and AppKit disables menu shortcuts under a sheet anyway,
+    /// so ⌘X/C/V/A/Z go straight to the text being edited.
+    static func editingAction(characters: String?, modifiers: NSEvent.ModifierFlags) -> Selector? {
+        let held = modifiers.intersection([.command, .control, .option, .shift])
+        if held == [.command, .shift], characters?.lowercased() == "z" { return Selector(("redo:")) }
+        guard held == .command else { return nil }
+        switch characters?.lowercased() {
+        case "x": return #selector(NSText.cut(_:))
+        case "c": return #selector(NSText.copy(_:))
+        case "v": return #selector(NSText.paste(_:))
+        case "a": return #selector(NSText.selectAll(_:))
+        case "z": return Selector(("undo:"))
+        default: return nil
+        }
+    }
 }
 
 @MainActor
@@ -26,6 +42,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppTypography.registerFonts()
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard let editor = event.window?.firstResponder as? NSText,
+                  let action = MaroApp.editingAction(characters: event.charactersIgnoringModifiers, modifiers: event.modifierFlags),
+                  editor.tryToPerform(action, with: nil) else { return event }
+            return nil
+        }
         for number in [SIGTERM, SIGINT] {
             signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)

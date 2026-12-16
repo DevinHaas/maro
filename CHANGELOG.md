@@ -7,6 +7,22 @@ All notable changes to Maro are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-16
+
+### Added
+
+- A three-step guide for connecting Spotify: create the developer app, copy the
+  Redirect URI with one click, then paste the Client ID. It replaces the single
+  Client ID dialog. See [docs/SPOTIFY.md](docs/SPOTIFY.md).
+
+### Fixed
+
+- ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z now work in Maro's text fields, including inside sheets.
+- The SketchyBar item shows Spotify tracks. It used to keep the last YouTube title.
+- The Spotify app stays in the background when Maro has to start it.
+- The thumbs of the timeline and volume sliders sit on their track again on
+  current macOS.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added
@@ -40,5 +56,6 @@ First version.
 - `maroctl` command-line control and a Raycast extension.
 - Vim navigation, ⌘K search and a keyboard shortcuts panel.
 
-[Unreleased]: https://github.com/DevinHaas/maro/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/DevinHaas/maro/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/DevinHaas/maro/releases/tag/v0.2.1
 [0.2.0]: https://github.com/DevinHaas/maro/releases/tag/v0.2.0

@@ -127,22 +127,30 @@ struct PlaybackTimelineSlider: NSViewRepresentable {
     }
 }
 
+/// Draws the track and its thumb together. AppKit's own knob rectangle is not used for drawing:
+/// on current macOS it sits about 2 pt below the bar, which left the thumb hanging under the track.
 class PlaybackSliderCell: NSSliderCell {
+    private var thumb = NSRect.zero
+
     override func drawBar(inside rect: NSRect, flipped: Bool) {
         let inset = knobRect(flipped: flipped).width / 2
         let track = NSRect(x: rect.minX + inset, y: rect.midY - 1.5,
                            width: max(0, rect.width - inset * 2), height: 3)
         NSColor(AppDesign.Border.interactive).setFill()
         NSBezierPath(roundedRect: track, xRadius: 1.5, yRadius: 1.5).fill()
-        let fraction = maxValue > minValue ? (doubleValue - minValue) / (maxValue - minValue) : 0
+        let fraction = maxValue > minValue ? min(1, max(0, (doubleValue - minValue) / (maxValue - minValue))) : 0
         NSColor(isEnabled ? AppDesign.Accent.primary : AppDesign.Text.disabled).setFill()
         NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY,
-            width: track.width * min(1, max(0, fraction)), height: 3), xRadius: 1.5, yRadius: 1.5).fill()
+            width: track.width * fraction, height: 3), xRadius: 1.5, yRadius: 1.5).fill()
+        thumb = NSRect(x: track.minX + track.width * fraction - 3, y: track.midY - 3, width: 6, height: 6)
+        if isEnabled { NSBezierPath(ovalIn: thumb).fill() }
     }
 
-    override func drawKnob(_ rect: NSRect) {
-        guard isEnabled else { return }
-        NSColor(AppDesign.Accent.primary).setFill()
-        NSBezierPath(ovalIn: NSRect(x: rect.midX - 3, y: rect.midY - 3, width: 6, height: 6)).fill()
+    override func drawKnob(_ rect: NSRect) {}
+
+    // Keyboard focus rings the thumb where it is drawn, not AppKit's knob rectangle.
+    override func focusRingMaskBounds(forFrame cellFrame: NSRect, in controlView: NSView) -> NSRect { thumb.insetBy(dx: -2, dy: -2) }
+    override func drawFocusRingMask(withFrame cellFrame: NSRect, in controlView: NSView) {
+        NSBezierPath(ovalIn: thumb.insetBy(dx: -2, dy: -2)).fill()
     }
 }

@@ -23,6 +23,7 @@ import Testing
 }
 
 @Test @MainActor func timelineDraftIgnoresTicksAndCancelsOnIdentityOrHide() throws {
+    _ = NSApplication.shared  // sendAction needs an application object
     let slider = TimelineSlider()
     let timeline = try #require(PlaybackTimeline(duration: 100, ranges: [0...100]))
     let id = UUID()

@@ -19,14 +19,18 @@ results, and only playlists you own or collaborate on can be opened.
 ## Set up once
 
 1. Install the [Spotify desktop app](https://www.spotify.com/download/mac/) and sign in.
-2. In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard),
-   create an app. Select **Web API**, and add this Redirect URI exactly:
+2. In Maro, open the account menu (person icon) → **Connect Spotify…**. A three-step
+   guide walks you through the rest.
+3. **Create a Spotify app.** The guide opens the
+   [Spotify Developer Dashboard](https://developer.spotify.com/dashboard); choose
+   **Create app** and enter any name and description.
+4. **Add the Redirect URI.** Copy it from the guide and add it exactly:
    `http://127.0.0.1:8000/oauth/callback`
    (Maro listens on a random port; Spotify accepts any loopback port for PKCE.)
-3. Copy the app's **Client ID**. No client secret is needed.
-4. In Maro, open the account menu (person icon) → **Connect Spotify…**, paste the
-   Client ID, and approve access in your browser.
-5. The first time a Spotify track plays, macOS asks whether Maro may control Spotify.
+   Select **Web API** and save.
+5. **Paste the Client ID** from your new app into the guide, then approve access in
+   your browser. No client secret is needed.
+6. The first time a Spotify track plays, macOS asks whether Maro may control Spotify.
    Allow it. To change this later: System Settings → Privacy & Security → Automation.
 
 ## Use it
