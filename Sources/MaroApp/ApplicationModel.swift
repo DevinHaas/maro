@@ -127,7 +127,7 @@ enum ApplicationRoute: Equatable {
         searchTask = Task { await controller.search(query); render() }
         searchSpotify(query)
     }
-    /// Spotify results sit above YouTube's; both play through the same controller.
+    /// Spotify results sit below YouTube's; both play through the same controller.
     private func searchSpotify(_ query: String) {
         spotifyTask?.cancel(); spotifyResults = []; spotifyError = nil
         guard library.spotifyConnected, let spotify = library.spotify else { return }

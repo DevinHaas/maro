@@ -7,6 +7,10 @@ All notable changes to Maro are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Search lists YouTube results first, with Spotify results below them.
+
 ## [0.2.1] - 2026-12-16
 
 ### Added
