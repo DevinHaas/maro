@@ -7,11 +7,7 @@ All notable changes to Maro are documented here. The format follows
 
 ## [Unreleased]
 
-### Changed
-
-- Search lists YouTube results first, with Spotify results below them.
-
-## [0.2.1] - 2026-12-16
+## [0.2.1] - 2027-01-01
 
 ### Added
 
@@ -19,8 +15,14 @@ All notable changes to Maro are documented here. The format follows
   Redirect URI with one click, then paste the Client ID. It replaces the single
   Client ID dialog. See [docs/SPOTIFY.md](docs/SPOTIFY.md).
 
+### Changed
+
+- Search lists YouTube results first, with Spotify results below them.
+
 ### Fixed
 
+- The Raycast extension finds the Homebrew `maroctl` by default, and when its
+  saved path no longer exists.
 - ⌘V, ⌘C, ⌘X, ⌘A and ⌘Z now work in Maro's text fields, including inside sheets.
 - The SketchyBar item shows Spotify tracks. It used to keep the last YouTube title.
 - The Spotify app stays in the background when Maro has to start it.
