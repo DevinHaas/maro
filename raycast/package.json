@@ -13,10 +13,10 @@
     {
       "name": "maroctlPath",
       "title": "maroctl Path",
-      "description": "Path to the installed maroctl wrapper; ~ expands to your home folder.",
+      "description": "Path to the installed maroctl; ~ expands to your home folder.",
       "type": "textfield",
       "required": false,
-      "default": "~/Applications/Maro Local/bin/maroctl"
+      "default": "/opt/homebrew/bin/maroctl"
     }
   ],
   "commands": [

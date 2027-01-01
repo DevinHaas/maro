@@ -37,14 +37,7 @@ struct SearchResultsView: View {
                     Text(app.searchState.query.isEmpty ? "Search YouTube to find your next video." : "No videos found. Try another search.").foregroundStyle(AppDesign.muted)
                 }
                 if !app.spotifyResults.isEmpty || app.spotifyError != nil {
-                    Text("SPOTIFY").font(.system(size: 11, weight: .bold)).foregroundStyle(AppDesign.muted)
-                    if let error = app.spotifyError { Text(error).foregroundStyle(AppDesign.Status.error) }
-                    LazyVStack(spacing: 6) {
-                        ForEach(app.spotifyResults, id: \.id) { video in
-                            SearchVideoRow(app: app, player: player, video: video)
-                        }
-                    }
-                    Text("YOUTUBE").font(.system(size: 11, weight: .bold)).foregroundStyle(AppDesign.muted).padding(.top, 8)
+                    Text("YOUTUBE").font(.system(size: 11, weight: .bold)).foregroundStyle(AppDesign.muted)
                 }
                 HStack(spacing: SearchTrackColumns.gap) {
                     Color.clear.frame(width: SearchTrackColumns.play)
@@ -75,6 +68,16 @@ struct SearchResultsView: View {
                         .vimTarget(enabled: !player.snapshot.sourceNeedsUpdate) { app.retryMoreResults() }
                 } else if !app.searchState.isSearching && !app.searchState.results.isEmpty && !app.searchState.hasMore {
                     Text("All results loaded").font(.caption).foregroundStyle(AppDesign.muted).frame(maxWidth: .infinity)
+                }
+                // Above the bottom marker: Spotify shows before more YouTube pages load.
+                if !app.spotifyResults.isEmpty || app.spotifyError != nil {
+                    Text("SPOTIFY").font(.system(size: 11, weight: .bold)).foregroundStyle(AppDesign.muted).padding(.top, 8)
+                    if let error = app.spotifyError { Text(error).foregroundStyle(AppDesign.Status.error) }
+                    LazyVStack(spacing: 6) {
+                        ForEach(app.spotifyResults, id: \.id) { video in
+                            SearchVideoRow(app: app, player: player, video: video)
+                        }
+                    }
                 }
                 Color.clear.frame(height: 1)
                     .background(GeometryReader { geometry in

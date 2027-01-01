@@ -60,6 +60,7 @@ public final class SpotifyDesktop {
             configuration.activates = false
             configuration.hides = true
             _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+            keepHidden()
         }
         for _ in 0..<40 {
             try Task.checkCancellation()
@@ -69,6 +70,19 @@ public final class SpotifyDesktop {
             try await Task.sleep(for: .milliseconds(250))
         }
         throw SpotifyFailure.notResponding
+    }
+
+    /// Spotify shows and activates its window once it has loaded, ignoring the hidden launch,
+    /// so a copy Maro started is sent back to the background for its first seconds.
+    private func keepHidden() {
+        Task { @MainActor in
+            for _ in 0..<40 {
+                try? await Task.sleep(for: .milliseconds(250))
+                for app in NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID) where !app.isHidden {
+                    app.hide()
+                }
+            }
+        }
     }
 
     /// nil when Spotify is not running.

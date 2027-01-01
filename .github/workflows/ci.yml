@@ -20,7 +20,6 @@ jobs:
       - name: Build
         run: swift build
       - name: Test
-        # ponytail: this UI timing test crashes under the current toolchain; remove the skip once it is fixed.
-        run: swift test --no-parallel --skip timelineDraftIgnoresTicksAndCancelsOnIdentityOrHide
+        run: swift test --no-parallel
       - name: SketchyBar plugin checks
         run: python3 scripts/check-sketchybar-renderer.py

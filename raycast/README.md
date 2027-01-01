@@ -15,4 +15,5 @@ npm run publish  # private store of the maro-app organization
 Commands: Now Playing, Favorites, Play/Pause, Next, Previous (the free Raycast team plan caps private extensions at 5).
 Replay, Toggle Favorite, Show Player, and Show Search are actions inside Now Playing.
 Published privately to the `maro-app` organization store with `npm run publish`.
-Preference `maroctl Path` defaults to `~/Applications/Maro Local/bin/maroctl` (the `scripts/install.py` wrapper).
+Preference `maroctl Path` defaults to `/opt/homebrew/bin/maroctl` (the Homebrew install), which is also used when the configured path does not exist.
+For a `scripts/install.py` install, set it to `<prefix>/bin/maroctl`.

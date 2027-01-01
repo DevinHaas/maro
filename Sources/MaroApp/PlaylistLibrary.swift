@@ -35,6 +35,8 @@ final class PlaylistLibrary: ObservableObject {
     @Published var pendingVideo: VideoSummary?
     @Published var destination = ""
     @Published var signingIn = false
+    /// Current step of the Spotify setup guide (0 create app, 1 redirect URI, 2 Client ID); nil when closed.
+    @Published var spotifySetupStep: Int?
     @Published var canRetry = false
     @Published var actionContext: PlaylistActionContext?
     @Published private(set) var loadedItemsByPlaylist: [String: [YouTubePlaylistItem]] = [:]
@@ -129,29 +131,35 @@ final class PlaylistLibrary: ObservableObject {
         })
     }
 
-    /// Asks for the Client ID once (or when changing it), then signs in through the browser (PKCE).
+    /// Opens the setup guide until a Client ID is saved (or when changing it), then signs in through the browser (PKCE).
     func connectSpotify(changeClientID: Bool = false) {
         guard !busy else { return }
-        do {
-            let account = try spotify ?? SpotifyAccount()
-            spotify = account
-            if !account.isConfigured || changeClientID {
-                let (alert, field) = PlaylistDialogs.name(title: "Spotify Client ID", value: "")
-                alert.informativeText = "From your app in the Spotify Developer Dashboard. Register \(SpotifyAccount.redirectPath) as its Redirect URI."
-                field.setAccessibilityLabel("Spotify Client ID")
-                guard alert.runModal() == .alertFirstButtonReturn else { return }
-                try account.configure(clientID: field.stringValue)
-            }
-            run {
-                self.signingIn = true
-                defer { self.signingIn = false }
-                self.status = "Finish Spotify sign-in in your browser."
-                try await account.connect { NSWorkspace.shared.open($0) }
-                self.api?.spotify = account
-                self.spotifyConnected = true
-                if self.connected { try await self.reload() } else { self.status = "Spotify connected." }
-            }
-        } catch { status = error.localizedDescription }
+        let configured = spotify?.isConfigured == true
+        // Changing the ID of an app that already exists starts at the paste step.
+        if !configured || changeClientID { spotifySetupStep = configured ? 2 : 0; return }
+        signInToSpotify()
+    }
+
+    /// Last step of the setup guide. Throws with the reason when the Client ID is not usable.
+    func finishSpotifySetup(clientID: String) throws {
+        let account = try spotify ?? SpotifyAccount()
+        try account.configure(clientID: clientID)
+        spotify = account
+        spotifySetupStep = nil
+        signInToSpotify()
+    }
+
+    private func signInToSpotify() {
+        guard let account = spotify else { return }
+        run {
+            self.signingIn = true
+            defer { self.signingIn = false }
+            self.status = "Finish Spotify sign-in in your browser."
+            try await account.connect { NSWorkspace.shared.open($0) }
+            self.api?.spotify = account
+            self.spotifyConnected = true
+            if self.connected { try await self.reload() } else { self.status = "Spotify connected." }
+        }
     }
 
     func disconnectSpotify() {

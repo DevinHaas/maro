@@ -219,8 +219,8 @@ npm install
 npm run dev
 ```
 
-Set the extension's **maroctl Path** preference to your `maroctl`
-(for example `/opt/homebrew/bin/maroctl` after a Homebrew install).
+It uses `/opt/homebrew/bin/maroctl` by default. For other installs, set the
+extension's **maroctl Path** preference to your `maroctl`.
 
 ## Keyboard shortcuts
 
